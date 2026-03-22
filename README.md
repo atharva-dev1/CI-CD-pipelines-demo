@@ -101,18 +101,6 @@ docker compose up --build
 
 ---
 
-## GitHub Secrets Required
-
-Go to: **GitHub Repo → Settings → Secrets → Actions → New repository secret**
-
-| Secret | Value |
-|---|---|
-| `DOCKERHUB_USERNAME` | Your DockerHub username |
-| `DOCKERHUB_TOKEN` | DockerHub access token (not password) |
-
-> EC2 deployment secrets (`EC2_HOST`, `EC2_SSH_KEY`) are optional — used only if deploying to AWS EC2 instead of Render.
-
----
 
 ## Docker
 
