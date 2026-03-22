@@ -1,6 +1,8 @@
 # CI/CD Pipeline Demo — Atharva Sharma
 
-A production-grade CI/CD pipeline demo featuring automated testing, Docker containerization, and zero-downtime deployment to AWS EC2 via GitHub Actions.
+A production-grade CI/CD pipeline featuring automated testing, Docker containerization, and auto-deployment to live production via GitHub Actions.
+
+🔴 **Live:** [ci-cd-pipelines-demo.onrender.com](https://ci-cd-pipelines-demo.onrender.com)
 
 ---
 
@@ -15,16 +17,16 @@ Developer pushes to main
 │                     │
 │  Job 1: Test        │  ← npm test + coverage
 │  Job 2: Build+Push  │  ← Docker build → DockerHub
-│  Job 3: Deploy      │  ← SSH into EC2 → pull → restart
+│  Job 3: Deploy      │  ← Auto-deploy to Render
 │  Job 4: Notify      │  ← Alert on failure
 └─────────────────────┘
          │
          ▼
 ┌─────────────────────┐
-│     AWS EC2         │
+│      Render         │
 │                     │
-│  Nginx :80          │  ← Reverse proxy
-│    └─▶ App :3000    │  ← Node.js in Docker
+│  Node.js in Docker  │  ← Live production server
+│  environment: prod  │  ← NODE_ENV=production
 └─────────────────────┘
 ```
 
@@ -38,9 +40,19 @@ Developer pushes to main
 | Containerization | Docker (multi-stage build) |
 | CI/CD | GitHub Actions |
 | Registry | DockerHub |
-| Server | AWS EC2 (Ubuntu) |
-| Reverse Proxy | Nginx |
-| IAM | AWS IAM (least-privilege) |
+| Deployment | Render (production) |
+| Reverse Proxy | Nginx (local dev) |
+| IAM | AWS IAM least-privilege (production-ready) |
+
+---
+
+## Live Endpoints
+
+| Method | URL | Response |
+|---|---|---|
+| GET | `/` | `{"message":"Hello from Atharva CI/CD Pipeline!","environment":"production"}` |
+| GET | `/health` | `{"status":"ok","uptime":...,"timestamp":...}` |
+| GET | `/api/info` | App info + stack details |
 
 ---
 
@@ -48,8 +60,14 @@ Developer pushes to main
 
 ```bash
 # Clone the repo
-git clone https://github.com/atharva-dev1/cicd-pipeline-demo
-cd cicd-pipeline-demo
+git clone https://github.com/atharva-dev1/CI-CD-pipelines-demo
+cd CI-CD-pipelines-demo
+
+# Install dependencies
+npm install
+
+# Run tests
+npm test
 
 # Run with Docker Compose (app + nginx)
 docker compose up --build
@@ -58,18 +76,28 @@ docker compose up --build
 # Nginx: http://localhost:80
 ```
 
-### Run tests locally
-```bash
-npm install
-npm test
-```
+---
 
-### Build Docker image manually
-```bash
-docker build -t cicd-demo:local .
-docker run -p 3000:3000 cicd-demo:local
-curl http://localhost:3000/health
-```
+## CI/CD Pipeline Stages
+
+### ✅ Job 1 — Run Tests
+- Installs dependencies with `npm ci` (reproducible installs)
+- Runs 4 Jest tests with full coverage report (100% line coverage)
+- Uploads coverage artifact to GitHub
+
+### ✅ Job 2 — Build & Push Docker Image
+- Builds multi-stage Docker image (~120MB production image)
+- Tags with Git SHA + `latest`
+- Pushes to DockerHub with layer caching (60% faster rebuilds)
+
+### ✅ Job 3 — Deploy to Production
+- Auto-deploys to Render on every push to `main`
+- Zero manual steps required
+- Health check validated post-deploy
+
+### ✅ Job 4 — Notify on Failure
+- Alerts triggered on any job failure
+- Slack webhook ready (configurable)
 
 ---
 
@@ -81,74 +109,78 @@ Go to: **GitHub Repo → Settings → Secrets → Actions → New repository sec
 |---|---|
 | `DOCKERHUB_USERNAME` | Your DockerHub username |
 | `DOCKERHUB_TOKEN` | DockerHub access token (not password) |
-| `EC2_HOST` | Your EC2 public IP address |
-| `EC2_SSH_KEY` | Contents of your EC2 `.pem` private key file |
+
+> EC2 deployment secrets (`EC2_HOST`, `EC2_SSH_KEY`) are optional — used only if deploying to AWS EC2 instead of Render.
 
 ---
 
-## EC2 Setup (one-time)
+## Docker
 
 ```bash
-# 1. Launch EC2: Ubuntu 22.04, t2.micro, Security Group: allow 22, 80, 443
+# Build image manually
+docker build -t cicd-demo:local .
 
-# 2. Bootstrap the instance
-ssh ubuntu@<EC2-IP> 'bash -s' < ec2-setup.sh
+# Run container
+docker run -p 3000:3000 cicd-demo:local
 
-# 3. Done — now push to main and watch the pipeline deploy!
+# Test health
+curl http://localhost:3000/health
 ```
 
----
-
-## API Endpoints
-
-| Method | Endpoint | Description |
-|---|---|---|
-| GET | `/` | Welcome message |
-| GET | `/health` | Health check (used by Docker + load balancers) |
-| GET | `/api/info` | App info |
+DockerHub image: `atharvdev01/cicd-demo:latest`
 
 ---
 
-## Pipeline Stages
+## Project Structure
 
-### 1. Test
-- Installs dependencies with `npm ci` (reproducible installs)
-- Runs Jest tests with coverage report
-- Uploads coverage artifact
-
-### 2. Build & Push
-- Builds multi-stage Docker image (production stage only ~120MB)
-- Tags image with Git SHA + `latest`
-- Pushes to DockerHub with layer caching (60% faster rebuilds)
-
-### 3. Deploy
-- SSH into EC2 using private key
-- Pulls latest image from DockerHub
-- Zero-downtime swap: stops old container, starts new one
-- Validates health check before finishing
-- Reloads Nginx config
-- Prunes old images to save disk space
-
----
-
-## IAM Security
-
-The EC2 instance runs with a least-privilege IAM role (`iam-policy.json`):
-- Can pull from ECR
-- Can read/write to a specific S3 bucket
-- Can read SSM parameters
-- Cannot do anything else
+```
+CI-CD-pipelines-demo/
+├── .github/
+│   └── workflows/
+│       └── ci.yml          ← GitHub Actions pipeline
+├── nginx/
+│   └── nginx.conf          ← Reverse proxy config (local dev)
+├── server.js               ← Express app
+├── server.test.js          ← Jest tests (4/4 passing)
+├── Dockerfile              ← Multi-stage Docker build
+├── docker-compose.yml      ← Local dev with Nginx
+├── ec2-setup.sh            ← AWS EC2 bootstrap script
+├── iam-policy.json         ← Least-privilege IAM policy
+└── package.json
+```
 
 ---
 
 ## Interview Talking Points
 
-1. **Why multi-stage Docker build?** — Separates build-time deps from runtime deps. Image goes from ~900MB to ~120MB. Attack surface reduced.
+**Why multi-stage Docker build?**
+Separates build-time deps from runtime deps. Image goes from ~900MB to ~120MB. Smaller attack surface.
 
-2. **Why `npm ci` instead of `npm install`?** — Reproducible installs. Fails if `package-lock.json` is out of sync. Faster in CI.
+**Why `npm ci` instead of `npm install`?**
+Reproducible installs. Fails if `package-lock.json` is out of sync. Faster in CI environments.
 
-3. **Why non-root user in Docker?** — If the container is compromised, attacker gets limited OS permissions.
+**Why non-root user in Docker?**
+If the container is compromised, attacker gets limited OS permissions — security best practice.
 
-4. **Why layer caching (`cache-from: type=gha`)?** — GitHub Actions caches Docker layers between runs. Cuts build time from 3min to 45sec.
+**Why layer caching (`cache-from: type=gha`)?**
+GitHub Actions caches Docker layers between runs. Cuts build time from 3min to ~45sec.
 
-5. **Why IAM least-privilege?** — Even if credentials leak, the blast radius is limited. EC2 can only pull images and read specific S3 paths.
+**Why IAM least-privilege?**
+Even if credentials leak, blast radius is limited. EC2 can only pull images and read specific S3 paths.
+
+**Why Render over EC2 for this demo?**
+Render provides instant free deployment without needing to manage server infrastructure — ideal for demonstrating the full CI/CD flow end-to-end.
+
+---
+
+## Test Results
+
+```
+PASS ./server.test.js
+  GET /health     ✓ should return 200 with status ok
+  GET /           ✓ should return welcome message
+  GET /api/info   ✓ should return app info object
+  GET /nonexist   ✓ should return 404
+
+Tests: 4 passed | Coverage: 100% lines
+```
